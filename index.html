@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestoría App - Normalizador de Datos</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        gestoria: {
+                            50: '#f0fdf4',
+                            100: '#dcfce7',
+                            500: '#22c55e',
+                            600: '#16a34a',
+                            900: '#14532d',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        /* Syntax highlighting simple para el JSON */
+        .string { color: #10b981; } /* emerald-500 */
+        .number { color: #f59e0b; } /* amber-500 */
+        .boolean { color: #3b82f6; } /* blue-500 */
+        .null { color: #ef4444; } /* red-500 */
+        .key { color: #6366f1; font-weight: 600; } /* indigo-500 */
+
+        .vibe-gradient {
+            background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%);
+        }
+        
+        .fade-in {
+            animation: fadeIn 0.3s ease-in-out;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(5px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body class="bg-gray-50 h-screen font-sans text-gray-800 overflow-hidden flex flex-col">
+
+    <!-- Header -->
+    <header class="bg-white shadow-sm border-b border-gray-200 z-10 relative">
+        <div class="max-w-[1600px] mx-auto px-6 py-4 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="bg-indigo-600 p-2 rounded-lg shadow-sm">
+                    <i data-lucide="file-json-2" class="text-white w-6 h-6"></i>
+                </div>
+                <h1 class="text-xl font-bold text-gray-900 tracking-tight">Data<span class="text-indigo-600">Sync</span> Gestoría</h1>
+            </div>
+            <div class="text-sm text-gray-500 flex items-center gap-2">
+                <i data-lucide="activity" class="w-4 h-4 text-emerald-500"></i>
+                Sistema Vibe Activo
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 max-w-[1600px] w-full mx-auto p-6 flex gap-6 overflow-hidden">
+        
+        <!-- Left Panel: Input & Recovery -->
+        <section class="w-1/2 flex flex-col gap-4">
+            
+            <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-5 flex flex-col flex-1 relative overflow-hidden transition-all duration-300">
+                <div class="flex items-center justify-between mb-4">
+                    <h2 class="text-lg font-semibold flex items-center gap-2">
+                        <i data-lucide="inbox" class="w-5 h-5 text-gray-400"></i>
+                        Entrada de Email (Raw)
+                    </h2>
+                    <span class="text-xs font-medium bg-gray-100 text-gray-600 px-2 py-1 rounded-md">Texto no estructurado</span>
+                </div>
+                
+                <!-- Main Input Area -->
+                <div id="main-input-area" class="flex flex-col flex-1 fade-in">
+                    <textarea 
+                        id="raw-text" 
+                        class="w-full flex-1 p-4 bg-gray-50 border border-gray-200 rounded-lg resize-none focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition-colors text-sm text-gray-700 font-mono leading-relaxed"
+                        placeholder="Pegue aquí el contenido del correo electrónico desordenado...&#10;&#10;Ejemplo:&#10;Hola, soy Juan Pérez. Necesito tramitar mi alta de autónomo. Mi email es juanp@mail.com. Tengo una deuda con Hacienda de 12.000€ y es urgente."
+                    ></textarea>
+                    
+                    <button 
+                        id="btn-normalize"
+                        class="mt-4 w-full bg-indigo-600 hover:bg-indigo-700 text-white font-medium py-3 rounded-lg shadow-sm hover:shadow transition-all flex items-center justify-center gap-2"
+                    >
+                        <i data-lucide="wand-2" class="w-5 h-5"></i>
+                        Normalizar Datos
+                    </button>
+                    <!-- Tools / Demo filler -->
+                    <div class="mt-3 flex gap-2 justify-center">
+                        <button onclick="loadSample(1)" class="text-xs text-indigo-600 hover:text-indigo-800 underline">Ejemplo 1 (Óptimo)</button>
+                        <span class="text-gray-300">|</span>
+                        <button onclick="loadSample(2)" class="text-xs text-indigo-600 hover:text-indigo-800 underline">Ejemplo 2 (Incompleto)</button>
+                        <span class="text-gray-300">|</span>
+                        <button onclick="loadSample(3)" class="text-xs text-indigo-600 hover:text-indigo-800 underline">Ejemplo 3 (Sensible)</button>
+                    </div>
+                </div>
+
+                <!-- Recovery Route Area (Hidden by default) -->
+                <div id="recovery-area" class="hidden flex-col items-center justify-center flex-1 absolute inset-0 bg-white/95 backdrop-blur-sm z-10 p-8 fade-in">
+                    <div class="text-center max-w-md w-full">
+                        <div class="mx-auto w-16 h-16 bg-amber-100 rounded-full flex items-center justify-center mb-4">
+                            <i data-lucide="alert-circle" class="w-8 h-8 text-amber-600"></i>
+                        </div>
+                        <h3 class="text-xl font-bold text-gray-900 mb-2">Datos Faltantes</h3>
+                        <p class="text-gray-500 mb-6 text-sm">El validador no pudo encontrar todos los campos obligatorios en el texto. Por favor, complete la información para cumplir el contrato.</p>
+                        
+                        <div id="recovery-fields" class="space-y-4 text-left">
+                            <!-- Dynamic fields injected here -->
+                        </div>
+
+                        <div class="flex gap-3 mt-8">
+                            <button id="btn-cancel-recovery" class="flex-1 py-2.5 px-4 bg-white border border-gray-300 rounded-lg text-gray-700 font-medium hover:bg-gray-50 transition-colors">
+                                Cancelar
+                            </button>
+                            <button id="btn-submit-recovery" class="flex-1 py-2.5 px-4 bg-indigo-600 rounded-lg text-white font-medium hover:bg-indigo-700 transition-colors shadow-sm">
+                                Completar y Generar
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+        <!-- Right Panel: Output & Logs -->
+        <section class="w-1/2 flex flex-col gap-4">
+            
+            <!-- Security Alert Banner (Hidden by default) -->
+            <div id="security-alert" class="hidden bg-red-50 border-l-4 border-red-500 p-4 rounded-r-lg shadow-sm fade-in items-start gap-3">
+                <i data-lucide="shield-alert" class="text-red-500 w-6 h-6 shrink-0 mt-0.5"></i>
+                <div>
+                    <h3 class="text-red-800 font-bold text-sm">CASO SENSIBLE: Revisión Humana Requerida</h3>
+                    <p id="security-alert-msg" class="text-red-700 text-xs mt-1">Se ha detectado contenido sensible (Deuda, Hacienda o importe > 10.000€).</p>
+                </div>
+            </div>
+
+            <!-- JSON Output Area -->
+            <div class="bg-gray-900 rounded-xl shadow-xl border border-gray-800 p-0 flex flex-col flex-1 overflow-hidden">
+                <div class="flex items-center justify-between px-4 py-3 border-b border-gray-800 bg-gray-900/50">
+                    <h2 class="text-sm font-medium text-gray-300 flex items-center gap-2">
+                        <i data-lucide="code" class="w-4 h-4 text-indigo-400"></i>
+                        JSON Contrato
+                    </h2>
+                    <div class="flex gap-1.5">
+                        <div class="w-3 h-3 rounded-full bg-red-500/20 border border-red-500/50"></div>
+                        <div class="w-3 h-3 rounded-full bg-amber-500/20 border border-amber-500/50"></div>
+                        <div class="w-3 h-3 rounded-full bg-green-500/20 border border-green-500/50"></div>
+                    </div>
+                </div>
+                <div class="p-4 flex-1 overflow-auto custom-scrollbar relative">
+                    <div id="json-empty" class="absolute inset-0 flex items-center justify-center text-gray-600 text-sm font-mono flex-col gap-3">
+                        <i data-lucide="braces" class="w-8 h-8 opacity-50"></i>
+                        Esperando datos para renderizar...
+                    </div>
+                    <pre id="json-output" class="text-sm font-mono leading-relaxed break-all whitespace-pre-wrap hidden"></pre>
+                </div>
+            </div>
+
+            <!-- Validation Logs -->
+            <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-4 h-48 flex flex-col">
+                <h2 class="text-sm font-semibold flex items-center gap-2 mb-3 text-gray-700">
+                    <i data-lucide="list-checks" class="w-4 h-4"></i>
+                    Log de Estados y Reglas
+                </h2>
+                <div id="log-container" class="space-y-2 overflow-y-auto pr-2 text-sm flex-1">
+                    <div class="text-gray-400 text-xs text-center py-4 italic">Sistema preparado. Esperando acción.</div>
+                </div>
+            </div>
+
+        </section>
+    </main>
+
+    <script>
+        // Initialize Lucide icons
+        lucide.createIcons();
+
+        // --- Core Data Definitions ---
+        const TRAMITES_VALIDOS = ['alta_autonomo', 'cambio_domicilio', 'certificado', 'baja_autonomo', 'consulta'];
+        
+        let currentState = {
+            partialData: {},
+            rawText: '',
+            missingFields: []
+        };
+
+        // --- UI Elements ---
+        const ui = {
+            btnNormalize: document.getElementById('btn-normalize'),
+            rawText: document.getElementById('raw-text'),
+            recoveryArea: document.getElementById('recovery-area'),
+            recoveryFields: document.getElementById('recovery-fields'),
+            btnSubmitRecovery: document.getElementById('btn-submit-recovery'),
+            btnCancelRecovery: document.getElementById('btn-cancel-recovery'),
+            securityAlert: document.getElementById('security-alert'),
+            securityAlertMsg: document.getElementById('security-alert-msg'),
+            jsonOutput: document.getElementById('json-output'),
+            jsonEmpty: document.getElementById('json-empty'),
+            logContainer: document.getElementById('log-container')
+        };
+
+        // --- Helper: UUID v4 ---
+        function uuidv4() {
+            return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
+                const r = Math.random() * 16 | 0, v = c == 'x' ? r : (r & 0x3 | 0x8);
+                return v.toString(16);
+            });
+        }
+
+        // --- Helper: Syntax Highlighting ---
+        function syntaxHighlight(jsonStr) {
+            jsonStr = jsonStr.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            return jsonStr.replace(/("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)/g, function (match) {
+                let cls = 'number';
+                if (/^"/.test(match)) {
+                    if (/:$/.test(match)) {
+                        cls = 'key';
+                    } else {
+                        cls = 'string';
+                    }
+                } else if (/true|false/.test(match)) {
+                    cls = 'boolean';
+                } else if (/null/.test(match)) {
+                    cls = 'null';
+                }
+                return '<span class="' + cls + '">' + match + '</span>';
+            });
+        }
+
+        // --- Log Manager ---
+        function clearLogs() {
+            ui.logContainer.innerHTML = '';
+        }
+
+        function addLog(message, type = 'info') {
+            const icons = {
+                success: '<i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-500"></i>',
+                error: '<i data-lucide="x-circle" class="w-4 h-4 text-red-500"></i>',
+                warning: '<i data-lucide="alert-triangle" class="w-4 h-4 text-amber-500"></i>',
+                info: '<i data-lucide="info" class="w-4 h-4 text-blue-500"></i>'
+            };
+            
+            const styles = {
+                success: 'bg-emerald-50 text-emerald-800 border bg-emerald-100',
+                error: 'bg-red-50 text-red-800 border border-red-100',
+                warning: 'bg-amber-50 text-amber-800 border border-amber-100',
+                info: 'bg-gray-50 text-gray-700 border border-gray-100'
+            };
+
+            const div = document.createElement('div');
+            div.className = `flex items-center gap-2 p-2 rounded-md fade-in ${styles[type]}`;
+            div.innerHTML = `${icons[type]} <span>${message}</span>`;
+            ui.logContainer.appendChild(div);
+            
+            // Re-render new icons
+            lucide.createIcons();
+            
+            // Scroll to bottom
+            ui.logContainer.scrollTop = ui.logContainer.scrollHeight;
+        }
+
+        // --- Extractor Logic (Business Rules) ---
+        function extractData(text) {
+            const data = {};
+            clearLogs();
+            addLog("Iniciando análisis NLP...", "info");
+
+            // 1. Email Lookup
+            const emailRegex = /([a-zA-Z0-9._-]+@[a-zA-Z0-9._-]+\.[a-zA-Z0-9._-]+)/gi;
+            const emailMatch = text.match(emailRegex);
+            if (emailMatch) {
+                data.email_contacto = emailMatch[0];
+                addLog(`Email extraído: ${data.email_contacto}`, "success");
+            } else {
+                addLog("No se encontró email en el texto.", "warning");
+            }
+
+            // 2. Nombre Localizer (Heurística simple: "soy X", "mi nombre es X")
+            const namePatterns = [
+                /(?:soy|mi nombre es|me llamo)\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*)/i,
+                /(?:att:?|atentamente,?|saludos,?)\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+)*)/i
+            ];
+            
+            for (let pat of namePatterns) {
+                let match = text.match(pat);
+                if (match && match[1]) {
+                    data.nombre_cliente = match[1].trim();
+                    break;
+                }
+            }
+            if (data.nombre_cliente) {
+                addLog(`Nombre identificado: ${data.nombre_cliente}`, "success");
+            }
+
+            // 3. Tipo Trámite Lookup
+            const textLower = text.toLowerCase();
+            if (textLower.includes('alta') && textLower.includes('autonomo')) data.tipo_tramite = 'alta_autonomo';
+            else if (textLower.includes('baja') && textLower.includes('autonomo')) data.tipo_tramite = 'baja_autonomo';
+            else if (textLower.includes('domicilio')) data.tipo_tramite = 'cambio_domicilio';
+            else if (textLower.includes('certificado')) data.tipo_tramite = 'certificado';
+            else if (textLower.includes('consulta') || textLower.includes('informacion') || textLower.includes('duda')) data.tipo_tramite = 'consulta';
+            
+            if (data.tipo_tramite) {
+                addLog(`Trámite inferido: ${data.tipo_tramite}`, "success");
+            } else {
+                addLog("No se pudo inferir el tipo de trámite con confianza.", "warning");
+            }
+
+            // 4. Prioridad
+            if (textLower.match(/urgente|urgencia|inmediato|ya/)) {
+                data.prioridad = 'alta';
+                addLog("Prioridad ALTA detectada.", "warning");
+            } else if (textLower.match(/cuando puedas|sin prisa|informacion/)) {
+                data.prioridad = 'baja';
+                addLog("Prioridad BAJA detectada.", "info");
+            } else {
+                data.prioridad = 'media';
+                addLog("Prioridad MEDIA asignada por defecto.", "info");
+            }
+
+            // 5. Attachments (Mock based on mentions)
+            const attachmentSentences = textLower.match(/adjunto|envio el documento|fichero/g);
+            data.attachments = attachmentSentences ? ["documento_adjunto.pdf"] : [];
+
+            return data;
+        }
+
+        // --- Security Checks ---
+        function runSecurityChecks(text) {
+            ui.securityAlert.classList.add('hidden');
+            let isSensitive = false;
+            let triggers = [];
+
+            // Keywords
+            if (/deuda/i.test(text)) { triggers.push("Mención de 'Deuda'"); isSensitive = true; }
+            if (/hacienda/i.test(text)) { triggers.push("Mención de 'Hacienda'"); isSensitive = true; }
+
+            // Amounts > 10000
+            const amountRegex = /(\d{1,3}(?:[.,]\d{3})*(?:[.,]\d+)?)\s*(?:€|euros|eur)/gi;
+            let match;
+            while ((match = amountRegex.exec(text)) !== null) {
+                let amountStr = match[1].replace(/\./g, '').replace(',', '.'); // Normalize to JS float
+                let amount = parseFloat(amountStr);
+                if (amount > 10000) {
+                    triggers.push(`Importe elevado detectado: ${match[0]}`);
+                    isSensitive = true;
+                }
+            }
+
+            if (isSensitive) {
+                ui.securityAlertMsg.textContent = "Motivos: " + triggers.join(" | ");
+                ui.securityAlert.classList.remove('hidden');
+                ui.securityAlert.classList.add('flex');
+                addLog("ALERTA DE SEGURIDAD ACTIVADA: " + triggers.join(", "), "error");
+            }
+
+            return isSensitive;
+        }
+
+        // --- UI Rendering ---
+        function renderJSON(data) {
+            const finalJson = {
+                tipo_tramite: data.tipo_tramite || null,
+                email_contacto: data.email_contacto || null,
+                nombre_cliente: data.nombre_cliente || null,
+                prioridad: data.prioridad || "media",
+                attachments: data.attachments || [],
+                metadata: {
+                    trace_id: uuidv4(),
+                    timestamp: new Date().toISOString()
+                }
+            };
+
+            const jsonStr = JSON.stringify(finalJson, null, 2);
+            ui.jsonEmpty.classList.add('hidden');
+            ui.jsonOutput.classList.remove('hidden');
+            ui.jsonOutput.innerHTML = syntaxHighlight(jsonStr);
+            
+            addLog("JSON Final generado exitosamente.", "success");
+        }
+
+        // --- Recovery Flow ---
+        function showRecovery(missing) {
+            ui.recoveryFields.innerHTML = '';
+            
+            missing.forEach(field => {
+                const wrapper = document.createElement('div');
+                
+                const label = document.createElement('label');
+                label.className = 'block text-sm font-medium text-gray-700 mb-1';
+                
+                let input;
+                if (field === 'nombre_cliente') {
+                    label.textContent = 'Nombre del Cliente';
+                    input = document.createElement('input');
+                    input.type = 'text';
+                    input.placeholder = 'Ej: María López';
+                    input.className = 'w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500 text-sm';
+                } else if (field === 'tipo_tramite') {
+                    label.textContent = 'Tipo de Trámite';
+                    input = document.createElement('select');
+                    input.className = 'w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:ring-indigo-500 focus:border-indigo-500 text-sm bg-white';
+                    
+                    const defaultOpt = document.createElement('option');
+                    defaultOpt.value = '';
+                    defaultOpt.textContent = '-- Seleccionar Trámite --';
+                    input.appendChild(defaultOpt);
+                    
+                    TRAMITES_VALIDOS.forEach(t => {
+                        const opt = document.createElement('option');
+                        opt.value = t;
+                        opt.textContent = t.replace('_', ' ').toUpperCase();
+                        input.appendChild(opt);
+                    });
+                }
+                
+                input.id = `recv-${field}`;
+                
+                wrapper.appendChild(label);
+                wrapper.appendChild(input);
+                ui.recoveryFields.appendChild(wrapper);
+            });
+
+            ui.recoveryArea.classList.remove('hidden');
+            ui.recoveryArea.classList.add('flex');
+            addLog(`Iniciando ruta de recuperación para: ${missing.join(', ')}`, "warning");
+        }
+
+        function hideRecovery() {
+            ui.recoveryArea.classList.add('hidden');
+            ui.recoveryArea.classList.remove('flex');
+        }
+
+        // --- Main Orchestrator ---
+        ui.btnNormalize.addEventListener('click', () => {
+            const raw = ui.rawText.value.trim();
+            if (!raw) {
+                alert("Por favor, introduzca texto para analizar.");
+                return;
+            }
+
+            ui.jsonOutput.classList.add('hidden');
+            ui.jsonEmpty.classList.remove('hidden');
+            
+            // 1. Extract
+            const data = extractData(raw);
+            
+            // 2. Security Check (runs parallel to logic visually)
+            runSecurityChecks(raw);
+
+            // 3. Validation Contract
+            const missing = [];
+            if (!data.nombre_cliente) missing.push('nombre_cliente');
+            if (!data.tipo_tramite) missing.push('tipo_tramite');
+
+            if (missing.length > 0) {
+                currentState.partialData = data;
+                currentState.missingFields = missing;
+                showRecovery(missing);
+            } else {
+                renderJSON(data);
+            }
+        });
+
+        ui.btnSubmitRecovery.addEventListener('click', () => {
+            const data = { ...currentState.partialData };
+            let hasError = false;
+
+            currentState.missingFields.forEach(field => {
+                const val = document.getElementById(`recv-${field}`).value.trim();
+                if (!val) {
+                    hasError = true;
+                } else {
+                    data[field] = val;
+                }
+            });
+
+            if (hasError) {
+                alert("Debe completar todos los campos requeridos para continuar.");
+                return;
+            }
+
+            hideRecovery();
+            addLog("Datos recuperados mediante intervención humana.", "success");
+            renderJSON(data);
+        });
+
+        ui.btnCancelRecovery.addEventListener('click', () => {
+            hideRecovery();
+            addLog("Operación cancelada por el usuario.", "error");
+        });
+
+        // --- Demo Loaders ---
+        function loadSample(id) {
+            const samples = {
+                1: "Hola, soy Carlos García. Quería solicitar el alta de autónomo, por favor. Mi email personal es cgarcia@empresa.com. Muchas gracias.",
+                2: "Necesito que me tramiten este papel urgente. Les adjunto la información que me pidieron. Respondan pronto a mariana@hotmail.com",
+                3: "Buenas. Soy Roberto Silva. He recibido una carta de Hacienda donde me reclaman una deuda de 15.500€. Necesito que me hagáis una consulta urgente sobre esto. rc_silva@mail.com"
+            };
+            ui.rawText.value = samples[id];
+            clearLogs();
+        }
+
+    </script>
+</body>
+</html>
