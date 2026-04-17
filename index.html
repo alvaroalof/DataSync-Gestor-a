@@ -3,8 +3,17 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!--
+        Content Security Policy: restricts script and style sources to self,
+        inline (required by Tailwind CDN runtime and the app's own inline
+        scripts) and the specific CDNs used. Blocks framing, plugins, and
+        unexpected form actions. Tightens the attack surface against XSS
+        even though the app runs 100% client-side.
+    -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com https://unpkg.com; style-src 'self' 'unsafe-inline' https://cdn.tailwindcss.com; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'">
+    <meta name="referrer" content="strict-origin-when-cross-origin">
     <title>Gestoría App - Normalizador de Datos</title>
-    <!-- Tailwind CSS -->
+    <!-- Tailwind CSS (CDN build — intended for prototyping) -->
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = {
@@ -23,8 +32,18 @@
             }
         }
     </script>
-    <!-- Lucide Icons -->
-    <script src="https://unpkg.com/lucide@latest"></script>
+    <!--
+        Lucide Icons: pinned to an explicit version and protected with an
+        SRI hash so a compromised or hijacked CDN cannot silently serve
+        attacker-controlled JavaScript. Bump the version AND the integrity
+        hash together when upgrading.
+    -->
+    <script
+        src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"
+        integrity="sha384-hJnF5AwidE18GSWTAGHv3ByzzvfNZ1Tcx5y1UUV3WkauuMCEzBJBMSwSt/PUPXnM"
+        crossorigin="anonymous"
+        referrerpolicy="no-referrer"
+    ></script>
     <style>
         /* Syntax highlighting simple para el JSON */
         .string { color: #10b981; } /* emerald-500 */
@@ -97,11 +116,11 @@
                     </button>
                     <!-- Tools / Demo filler -->
                     <div class="mt-3 flex gap-2 justify-center">
-                        <button onclick="loadSample(1)" class="text-xs text-indigo-600 hover:text-indigo-800 underline">Ejemplo 1 (Óptimo)</button>
+                        <button data-sample="1" class="js-load-sample text-xs text-indigo-600 hover:text-indigo-800 underline">Ejemplo 1 (Óptimo)</button>
                         <span class="text-gray-300">|</span>
-                        <button onclick="loadSample(2)" class="text-xs text-indigo-600 hover:text-indigo-800 underline">Ejemplo 2 (Incompleto)</button>
+                        <button data-sample="2" class="js-load-sample text-xs text-indigo-600 hover:text-indigo-800 underline">Ejemplo 2 (Incompleto)</button>
                         <span class="text-gray-300">|</span>
-                        <button onclick="loadSample(3)" class="text-xs text-indigo-600 hover:text-indigo-800 underline">Ejemplo 3 (Sensible)</button>
+                        <button data-sample="3" class="js-load-sample text-xs text-indigo-600 hover:text-indigo-800 underline">Ejemplo 3 (Sensible)</button>
                     </div>
                 </div>
 
@@ -209,11 +228,26 @@
         };
 
         // --- Helper: UUID v4 ---
+        // Uses the Web Crypto API (cryptographically secure randomness).
+        // The previous Math.random() implementation is not suitable for
+        // trace identifiers that may be logged or correlated downstream.
         function uuidv4() {
-            return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c) {
-                const r = Math.random() * 16 | 0, v = c == 'x' ? r : (r & 0x3 | 0x8);
-                return v.toString(16);
-            });
+            if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+                return window.crypto.randomUUID();
+            }
+            // Fallback using getRandomValues for older browsers.
+            const bytes = new Uint8Array(16);
+            window.crypto.getRandomValues(bytes);
+            bytes[6] = (bytes[6] & 0x0f) | 0x40; // version 4
+            bytes[8] = (bytes[8] & 0x3f) | 0x80; // variant
+            const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0'));
+            return (
+                hex.slice(0, 4).join('') + '-' +
+                hex.slice(4, 6).join('') + '-' +
+                hex.slice(6, 8).join('') + '-' +
+                hex.slice(8, 10).join('') + '-' +
+                hex.slice(10, 16).join('')
+            );
         }
 
         // --- Helper: Syntax Highlighting ---
@@ -258,7 +292,17 @@
 
             const div = document.createElement('div');
             div.className = `flex items-center gap-2 p-2 rounded-md fade-in ${styles[type]}`;
-            div.innerHTML = `${icons[type]} <span>${message}</span>`;
+
+            // Icon markup is a fixed, trusted template keyed by `type`;
+            // the user-influenced `message` is inserted via textContent so
+            // any HTML in extracted names / emails / sample text cannot be
+            // interpreted as markup (defense-in-depth against XSS).
+            const iconWrapper = document.createElement('span');
+            iconWrapper.innerHTML = icons[type] || icons.info;
+            const messageSpan = document.createElement('span');
+            messageSpan.textContent = message;
+            div.appendChild(iconWrapper.firstChild);
+            div.appendChild(messageSpan);
             ui.logContainer.appendChild(div);
             
             // Re-render new icons
@@ -500,15 +544,26 @@
         });
 
         // --- Demo Loaders ---
+        const SAMPLES = {
+            1: "Hola, soy Carlos García. Quería solicitar el alta de autónomo, por favor. Mi email personal es cgarcia@empresa.com. Muchas gracias.",
+            2: "Necesito que me tramiten este papel urgente. Les adjunto la información que me pidieron. Respondan pronto a mariana@hotmail.com",
+            3: "Buenas. Soy Roberto Silva. He recibido una carta de Hacienda donde me reclaman una deuda de 15.500€. Necesito que me hagáis una consulta urgente sobre esto. rc_silva@mail.com"
+        };
+
         function loadSample(id) {
-            const samples = {
-                1: "Hola, soy Carlos García. Quería solicitar el alta de autónomo, por favor. Mi email personal es cgarcia@empresa.com. Muchas gracias.",
-                2: "Necesito que me tramiten este papel urgente. Les adjunto la información que me pidieron. Respondan pronto a mariana@hotmail.com",
-                3: "Buenas. Soy Roberto Silva. He recibido una carta de Hacienda donde me reclaman una deuda de 15.500€. Necesito que me hagáis una consulta urgente sobre esto. rc_silva@mail.com"
-            };
-            ui.rawText.value = samples[id];
+            const sample = SAMPLES[id];
+            if (!sample) return;
+            ui.rawText.value = sample;
             clearLogs();
         }
+
+        // Inline onclick handlers were removed so the page can run under a
+        // stricter Content Security Policy. Wire up the demo buttons here.
+        document.querySelectorAll('.js-load-sample').forEach(btn => {
+            btn.addEventListener('click', () => {
+                loadSample(Number(btn.dataset.sample));
+            });
+        });
 
     </script>
 </body>
